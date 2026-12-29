@@ -1,0 +1,4 @@
+- Intrinsic effective rank governs whether ZCA-whitening aids quantized ANN search.
+- Regularized ZCA (eps=0.1) boosts IVFPQ nDCG@10 by up to +0.099 on anisotropic E5.
+- Weak whitening (eps<=1e-3) degrades retrieval and causes OOD collapse on E5.
+- Dense ZCA matrix (577.5 KB) adds 69% memory over IVFPQ at 15k documents.

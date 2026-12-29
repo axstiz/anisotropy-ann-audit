@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
+.~lock.*#
 .ipynb_checkpoints/
+paper/cover_letter*
 artifacts/cache/
 artifacts/smoke/
 .pytest_cache/

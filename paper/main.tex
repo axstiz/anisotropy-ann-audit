@@ -1,0 +1,218 @@
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\journal{Pattern Recognition Letters}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Intrinsic Anisotropy Governs the Quantization--Generalization Trade-Off of ZCA-Whitening in Approximate Nearest Neighbor Search}
+
+\author[urfu]{Matvey Vakhrushev\corref{cor1}}
+\ead{matvey12.2006@gmail.com}
+\cortext[cor1]{Corresponding author. ORCID: \url{https://orcid.org/0009-0004-9507-7533}}
+
+\affiliation[urfu]{organization={Engineering School of Information Technologies, Telecommunications and Control Systems, Ural Federal University named after the first President of Russia B. N. Yeltsin},
+            city={Yekaterinburg},
+            country={Russia}}
+
+\begin{abstract}
+Pretrained text encoders often exhibit severe geometric anisotropy, concentrating embeddings in a narrow hypercone. We present a leak-free audit of mean-centering and regularized ZCA-whitening across three 384-dimensional encoders, four BEIR benchmarks, and three FAISS indexes (\texttt{FlatIP}, \texttt{HNSW}, \texttt{IVFPQ}). Using paired bootstrap resampling ($B=2000$), we find: (1) strongly regularized ZCA-whitening ($\epsilon=10^{-1}$) degrades exact and graph search but yields significant \texttt{IVFPQ} \texttt{nDCG@10} gains for anisotropic encoders---up to $+0.0986$ ($p=0.001$) on \texttt{e5-small-v2} (effective rank $4.80$)---while hurting nearly isotropic \texttt{MiniLM} (effective rank $107.40$); (2) weak regularization ($\epsilon\le10^{-3}$) amplifies trailing singular directions, causing in-domain collapse and model-specific OOD drops up to $-0.2406$ \texttt{nDCG@10} for \texttt{e5-small-v2}; and (3) query-time transformation adds $0.036$--$0.080$\,ms on \texttt{FiQA}, while the $577.5$\,KB whitening matrix increases \texttt{IVFPQ} memory by $69.4\%$ at $N=15{,}000$.
+\end{abstract}
+
+\begin{keyword}
+Vector embeddings \sep Anisotropy \sep ZCA-whitening \sep Product quantization \sep Approximate nearest neighbor search \sep Out-of-distribution generalization
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+Dense vector retrieval underpins modern information retrieval (IR) and retrieval-augmented generation pipelines. However, representations extracted from pretrained Transformer encoders are known to occupy an anisotropic, narrow cone in Euclidean space, where random vector pairs share high cosine similarity and variance is concentrated along a few dominant principal directions \cite{ethayarajh2019contextual,li2020sentence}. To mitigate this degeneration, post-hoc linear whitening transformations---most notably ZCA-whitening---have been introduced to map embeddings toward an isotropic distribution \cite{su2021whitening}.
+
+In production vector search libraries such as FAISS \cite{douze2025faiss}, retrieval rarely relies solely on exhaustive inner-product scans (\texttt{FlatIP}). To meet latency and memory budgets, practitioners deploy graph-based indexes such as Hierarchical Navigable Small World (\texttt{HNSW}) \cite{malkov2020efficient} or compressed Inverted File Product Quantization (\texttt{IVFPQ}) \cite{jegou2011product}. Because Product Quantization partitions vectors into orthogonal subspaces and quantizes each subspace independently, skewed variance across principal axes leads to uneven quantization distortion \cite{ge2013optimized}. Conversely, inverting tiny trailing singular values during whitening risks amplifying domain-specific noise when the transformation operator is applied to out-of-distribution (OOD) corpora.
+
+In this letter, we conduct a controlled, leak-free reproducibility audit isolating the interplay between intrinsic embedding geometry, regularized ZCA-whitening, index compression, and OOD domain shift. Specifically, we test three falsifiable hypotheses:
+\begin{itemize}
+    \item \textbf{H1 (Quantization Alignment):} Regularized ZCA-whitening yields statistically significant gains in retrieval quality (\texttt{nDCG@10}) under lossy quantization (\texttt{IVFPQ}) for anisotropic encoders, whereas exact (\texttt{FlatIP}) and graph (\texttt{HNSW}) indexes benefit marginally or degrade.
+    \item \textbf{H2 (OOD Noise Amplification):} Applying a whitening operator fitted on a source domain $D_{\mathrm{src}}$ to an unseen target domain $D_{\mathrm{tgt}}$ under weak regularization ($\epsilon \le 10^{-3}$) amplifies domain-specific trailing singular directions and degrades retrieval accuracy. In our audit, this OOD-specific collapse is confined to the highly anisotropic \texttt{e5-small-v2} encoder.
+    \item \textbf{H3 (Systems Trade-Off):} Linear whitening introduces sub-millisecond query latency, but its dense matrix storage is non-negligible relative to compact \texttt{IVFPQ} indexes on small-to-medium corpora and becomes modest only at larger corpus sizes.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Anisotropy and Whitening.} Ethayarajh \cite{ethayarajh2019contextual} demonstrated that contextualized Transformer representations exhibit high self-similarity across random tokens, forming a narrow cone. Li et al.\ \cite{li2020sentence} addressed this non-smooth geometry via normalizing flows (\textsc{BERT-flow}), while Su et al.\ \cite{su2021whitening} showed that a simple linear whitening projection achieves comparable or superior semantic textual similarity gains under exact cosine search.
+
+\textbf{Quantization and ANN Indexing.} J\'{e}gou et al.\ \cite{jegou2011product} introduced Product Quantization (PQ) to compress high-dimensional descriptors into short codes via Cartesian subspace decomposition. Ge et al.\ \cite{ge2013optimized} subsequently showed with Optimized Product Quantization (OPQ) that rotating the feature space to balance subspace variances substantially reduces quantization error. While OPQ optimizes an orthogonal rotation jointly with codebooks, ZCA-whitening applies a non-orthogonal inverse-square-root covariance scaling whose interaction with modern contrastive retrieval encoders (\texttt{E5} \cite{wang2022text}, \texttt{BGE} \cite{xiao2024cpack}, and \texttt{MiniLM} \cite{wang2020minilm}) across heterogeneous BEIR domains \cite{thakur2021beir} has not been systematically audited.
+
+\section{Methodology and Experimental Protocol}
+
+\subsection{Intrinsic Geometry Diagnostics}
+Given raw corpus embeddings $X \in \mathbb{R}^{N \times d}$ ($d = 384$), we first L2-normalize rows to obtain $\tilde{X}$ and compute:
+\begin{enumerate}
+    \item \textbf{Mean Pairwise Cosine Similarity ($\bar{c}_{\mathrm{raw}}$):} Estimated over $10{,}000$ randomly sampled document pairs on $\tilde{X}$, alongside its mean-centered counterpart $\bar{c}_{\mathrm{cent}}$ computed after subtracting the corpus mean.
+    \item \textbf{Singular Value Spectrum and Condition Number:} From the singular value decomposition (SVD) of the raw L2-normalized embeddings $\tilde{X} = U \Sigma V^\top$, we record the normalized decay $\sigma_i / \sigma_1$ and condition number $\kappa = \sigma_1 / \max(\sigma_d, 10^{-12})$.
+    \item \textbf{Effective Rank ($r_{\mathrm{eff}}$):} Following Roy and Vetterli \cite{roy2007effective}, we quantify intrinsic dimensionality via the exponential spectral entropy of the same raw L2-normalized spectrum:
+    \begin{equation}
+        r_{\mathrm{eff}} = \exp\!\left(-\sum_{i=1}^{d} p_i \ln p_i\right), \quad p_i = \frac{\sigma_i^2}{\sum_{j=1}^{d} \sigma_j^2}.
+    \end{equation}
+\end{enumerate}
+These geometry diagnostics are descriptive and computed on the full corpus without fitting any retrieval parameters.
+
+\subsection{Anti-Leakage Protocol and Transformations}
+To prevent data leakage, every corpus is deterministically split 50/50 (\texttt{SEED = 42}) into a fitting partition $D_{\mathrm{fit}}$ and a held-out partition $D_{\mathrm{eval}}$. Both the empirical mean $\mu$ and sample covariance matrix
+\begin{equation}
+    C = \frac{1}{|D_{\mathrm{fit}}| - 1} X_{c,\mathrm{fit}}^\top X_{c,\mathrm{fit}} = U \Lambda U^\top
+\end{equation}
+are estimated exclusively on $D_{\mathrm{fit}}$. Let $T(x)$ denote one of five evaluated transformations applied identically to all corpus vectors and test queries, each followed by strict row-wise L2-normalization ($z / \|z\|_2$):
+\begin{itemize}
+    \item \texttt{Raw}: Identity mapping ($x$).
+    \item \texttt{Centered}: Mean subtraction ($x - \mu$).
+    \item \texttt{ZCA\_$\epsilon$}: Regularized ZCA-whitening $(x - \mu) W_\epsilon$, where
+    \begin{equation}
+        W_\epsilon = U \operatorname{diag}\!\left((\lambda_i + \epsilon)^{-1/2}\right) U^\top, \quad \epsilon \in \{10^{-1}, 10^{-3}, 10^{-5}\}.
+    \end{equation}
+\end{itemize}
+
+\subsection{Models, Benchmarks, and Indexing Setup}
+We evaluate three 384-dimensional encoders representing distinct training regimes: \texttt{intfloat/e5-small-v2} \cite{wang2022text} (using required \texttt{"query: "} and \texttt{"passage: "} prefixes), \texttt{BAAI/bge-small-en-v1.5} \cite{xiao2024cpack}, and \texttt{sentence-transformers/all-MiniLM-L6-v2} \cite{wang2020minilm}. Evaluation spans four BEIR datasets \cite{thakur2021beir}: \texttt{scifact} ($5{,}183$ docs, $300$ queries), \texttt{nfcorpus} ($3{,}633$ docs, $323$ queries), \texttt{arguana} ($8{,}674$ docs, $1{,}401$ valid queries), and \texttt{fiqa} (deterministically subsampled to $15{,}000$ docs retaining $100\%$ of positive \texttt{qrels}, $648$ queries).
+
+For each transformed representation, we build three CPU FAISS indexes (\texttt{METRIC\_INNER\_PRODUCT}, 4 threads): (1) \texttt{FlatIP} (exact search ceiling), (2) \texttt{HNSW} ($M=32$, $\text{efConstruction}=64$, $\text{efSearch}=32$), and (3) \texttt{IVFPQ} ($\text{nlist}=64$, $M=16$ subquantizers, $8$\,bits/code, $\text{nprobe}=8$), with coarse quantizers and PQ codebooks trained strictly on transformed $D_{\mathrm{fit}}$. For OOD evaluation (H2), $\mu$ and $W_\epsilon$ fitted on \texttt{scifact} are transferred zero-shot to \texttt{nfcorpus}, \texttt{arguana}, and \texttt{fiqa}. Statistical significance is assessed via paired bootstrap resampling ($B=2000$) over per-query \texttt{nDCG@10} differences.
+
+\section{Results and Discussion}
+
+\subsection{Intrinsic Geometry Across Encoders}
+Table~\ref{tab:geometry} and Fig.~\ref{fig:spectrum} reveal three sharply separated geometric regimes across encoders. \texttt{e5-small-v2} exhibits extreme cone collapse ($\bar{c}_{\mathrm{raw}} = 0.8005$, mean $r_{\mathrm{eff}} = 4.80$ out of $384$), meaning over $98\%$ of nominal dimensions carry negligible variance. \texttt{bge-small-en-v1.5} displays moderate anisotropy ($\bar{c}_{\mathrm{raw}} = 0.6119$, mean $r_{\mathrm{eff}} = 14.37$), whereas \texttt{all-MiniLM-L6-v2} is nearly isotropic out of the box ($\bar{c}_{\mathrm{raw}} = 0.1361$, mean $r_{\mathrm{eff}} = 107.40$), with its 384th singular value dropping to numerical precision ($\sim 10^{-16}$) due to unit-norm constraints. Mean-centering eliminates global cone bias ($\bar{c}_{\mathrm{cent}} \approx 0$) across all models.
+
+\begin{table}[t]
+\centering
+\caption{Intrinsic geometry diagnostics of raw L2-normalized corpus embeddings averaged across the four BEIR datasets (and individual dataset ranges).}
+\label{tab:geometry}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Encoder} & $\bar{c}_{\mathrm{raw}}$ & $\bar{c}_{\mathrm{cent}}$ & $r_{\mathrm{eff}}$ (Mean [Min--Max]) & $\kappa$ (Mean) \\
+\midrule
+\texttt{e5-small-v2} & $0.8005$ & $-0.0001$ & $4.80$ [$4.30$--$5.47$] & $1.92 \times 10^{5}$ \\
+\texttt{bge-small-en-v1.5} & $0.6119$ & $-0.0003$ & $14.37$ [$9.73$--$19.99$] & $8.58 \times 10^{3}$ \\
+\texttt{all-MiniLM-L6-v2} & $0.1361$ & $-0.0010$ & $107.40$ [$73.07$--$141.85$] & $3.28 \times 10^{13}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_singular_spectrum.pdf}
+\caption{Normalized singular value decay $\sigma_i/\sigma_1$ (log scale) across models and BEIR corpora. \texttt{e5-small-v2} exhibits the steepest spectral concentration ($r_{\mathrm{eff}} \approx 4.8$), whereas \texttt{MiniLM} maintains a flat spectrum until the unit-norm rank-deficiency drop at $i=384$.}
+\label{fig:spectrum}
+\end{figure}
+
+\subsection{In-Domain Retrieval: Exact vs. Quantized Indexes (H1)}
+Table~\ref{tab:indomain} and Fig.~\ref{fig:quantization} summarize in-domain retrieval performance. On exact \texttt{FlatIP} and graph \texttt{HNSW} indexes, centering and ZCA-whitening generally degrade or leave performance unchanged relative to \texttt{Raw}; the only significant positive exception is \texttt{ZCA\_1e-3} on \texttt{e5-small}/\texttt{arguana}/\texttt{FlatIP} ($+0.0495$, $p=0.001$). For \texttt{ZCA\_1e-1}, shifts are mostly small and negative (e.g., $-0.0151$ on \texttt{bge-small}/\texttt{scifact}, $p=0.026$) because contrastive encoders are already calibrated for uncentered cosine similarity.
+
+\begin{table*}[t]
+\centering
+\caption{In-domain \texttt{nDCG@10} across transformations and index types, with paired bootstrap $\Delta\text{nDCG@10}$ ($B=2000$) relative to \texttt{Raw} for \texttt{IVFPQ}. Bold indicates statistically significant improvements ($p < 0.01$).}
+\label{tab:indomain}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccc}
+\toprule
+\textbf{Model} & \textbf{Dataset} & \textbf{FlatIP (Raw)} & \textbf{HNSW (Raw)} & \textbf{IVFPQ (Raw)} & \textbf{IVFPQ (Centered)} & \textbf{IVFPQ (ZCA $10^{-1}$)} & \textbf{IVFPQ (ZCA $10^{-3}$)} & \textbf{IVFPQ (ZCA $10^{-5}$)} \\
+\midrule
+\multirow{4}{*}{\texttt{e5-small}}
+& \texttt{scifact}  & $0.6875$ & $0.6761$ & $0.3167$ & $\mathbf{0.4065}$ ($+0.0898$) & $\mathbf{0.4153}$ ($+0.0986$) & $0.3368$ ($+0.0201$) & $0.0975$ ($-0.2192$) \\
+& \texttt{nfcorpus} & $0.3239$ & $0.3133$ & $0.1846$ & $0.2024$ ($+0.0178$) & $\mathbf{0.2110}$ ($+0.0264$) & $0.1978$ ($+0.0132$) & $0.1004$ ($-0.0842$) \\
+& \texttt{arguana}  & $0.3112$ & $0.3101$ & $0.1272$ & $\mathbf{0.1732}$ ($+0.0461$) & $\mathbf{0.1771}$ ($+0.0499$) & $\mathbf{0.2546}$ ($+0.1274$) & $\mathbf{0.1527}$ ($+0.0255$) \\
+& \texttt{fiqa}     & $0.4960$ & $0.4688$ & $0.1574$ & $0.1613$ ($+0.0039$) & $0.1721$ ($+0.0147$) & $\mathbf{0.1942}$ ($+0.0368$) & $0.1158$ ($-0.0416$) \\
+\midrule
+\multirow{4}{*}{\texttt{bge-small}}
+& \texttt{scifact}  & $0.7200$ & $0.7167$ & $0.5007$ & $0.4991$ ($-0.0017$) & $0.5051$ ($+0.0044$) & $0.4312$ ($-0.0696$) & $0.2525$ ($-0.2483$) \\
+& \texttt{nfcorpus} & $0.3368$ & $0.3258$ & $0.2400$ & $0.2213$ ($-0.0187$) & $0.2290$ ($-0.0110$) & $0.2227$ ($-0.0173$) & $0.1385$ ($-0.1015$) \\
+& \texttt{arguana}  & $0.4303$ & $0.4305$ & $0.3079$ & $\mathbf{0.3322}$ ($+0.0243$) & $\mathbf{0.3422}$ ($+0.0343$) & $0.3024$ ($-0.0055$) & $0.2610$ ($-0.0469$) \\
+& \texttt{fiqa}     & $0.5006$ & $0.4864$ & $0.2318$ & $0.2619$ ($+0.0300$) & $\mathbf{0.2667}$ ($+0.0349$) & $0.2187$ ($-0.0131$) & $0.1761$ ($-0.0557$) \\
+\midrule
+\multirow{4}{*}{\texttt{minilm}}
+& \texttt{scifact}  & $0.6451$ & $0.6267$ & $0.4754$ & $0.4584$ ($-0.0169$) & $0.4463$ ($-0.0291$) & $0.3727$ ($-0.1027$) & $0.2696$ ($-0.2058$) \\
+& \texttt{nfcorpus} & $0.3177$ & $0.3017$ & $0.2325$ & $0.2137$ ($-0.0188$) & $0.2127$ ($-0.0198$) & $0.2145$ ($-0.0180$) & $0.1231$ ($-0.1095$) \\
+& \texttt{arguana}  & $0.3712$ & $0.3711$ & $0.3087$ & $0.3007$ ($-0.0080$) & $0.3023$ ($-0.0064$) & $0.2868$ ($-0.0219$) & $0.2667$ ($-0.0419$) \\
+& \texttt{fiqa}     & $0.5019$ & $0.4915$ & $0.3120$ & $0.2862$ ($-0.0258$) & $0.2955$ ($-0.0165$) & $0.2238$ ($-0.0882$) & $0.1825$ ($-0.1295$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Under lossy \texttt{IVFPQ} compression, however, \textbf{H1 is conditionally confirmed and governed by intrinsic effective rank}:
+\begin{itemize}
+    \item For the severely anisotropic \texttt{e5-small-v2}, \texttt{ZCA\_1e-1} recovers significant quantization loss on three of four domains: $+0.0986$ ($95\%$ CI $[+0.0536, +0.1433]$, $p=0.001$) on \texttt{scifact}, $+0.0264$ ($p=0.002$) on \texttt{nfcorpus}, and $+0.0499$ ($p=0.001$) on \texttt{arguana}; \texttt{fiqa} is positive but not significant ($+0.0147$, $p=0.198$). \texttt{ZCA\_1e-3} is even stronger on \texttt{arguana} ($+0.1274$, $p=0.001$) and \texttt{fiqa} ($+0.0368$, $p=0.001$).
+    \item For moderately anisotropic \texttt{bge-small-en-v1.5}, \texttt{ZCA\_1e-1} improves \texttt{IVFPQ} on larger corpora (\texttt{arguana}: $+0.0343$, $p=0.001$; \texttt{fiqa}: $+0.0349$, $p=0.002$), while remaining neutral on small medical corpora.
+    \item For already isotropic \texttt{MiniLM}, whitening consistently degrades \texttt{IVFPQ} ($-0.0064$ to $-0.0291$ at $\epsilon=10^{-1}$).
+\end{itemize}
+Across models, weak regularization (\texttt{ZCA\_1e-5}) causes catastrophic collapse in most configurations (down to $-0.2483$ on \texttt{bge-small}/\texttt{scifact}), with one significant positive exception: \texttt{e5-small}/\texttt{arguana}/\texttt{IVFPQ} ($+0.0255$, $p=0.001$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_quantization_gain.pdf}
+\caption{Paired $\Delta\text{nDCG@10}$ over \texttt{Raw} for \texttt{FlatIP} (top) and \texttt{IVFPQ} (bottom). Strong regularization ($\epsilon = 10^{-1}$) boosts \texttt{IVFPQ} accuracy for anisotropic encoders (\texttt{e5-small}, \texttt{bge-small}), whereas weak regularization ($\epsilon = 10^{-5}$) degrades all configurations.}
+\label{fig:quantization}
+\end{figure}
+
+\subsection{Out-of-Distribution Fragility (H2)}
+When $\mu$ and $W_\epsilon$ fitted on \texttt{scifact} are applied to unseen domains (Fig.~\ref{fig:ood}), strong regularization ($\epsilon = 10^{-1}$) remains stable on \texttt{FlatIP} ($\Delta_{\mathrm{OOD vs. InDomain}} \in [-0.0219, +0.0111]$) and preserves \texttt{IVFPQ} gains on \texttt{bge-small} (\texttt{fiqa} OOD $\Delta_{\mathrm{vs. Raw}} = +0.0568$). In contrast, \textbf{H2 is supported as a model-specific effect for the anisotropic \texttt{e5-small-v2}} as $\epsilon$ decreases: transferring $W_{10^{-3}}$ and $W_{10^{-5}}$ from \texttt{scifact} to \texttt{arguana} drops \texttt{FlatIP} \texttt{nDCG@10} by $-0.0967$ and $-0.1072$ below in-domain whitening (with $W_{10^{-5}}$ falling $-0.2406$ below \texttt{Raw}), and transferring $W_{10^{-5}}$ to \texttt{fiqa} causes a $-0.1401$ OOD drop ($-0.2366$ below \texttt{Raw}). For \texttt{bge-small} and \texttt{minilm} at \texttt{ZCA\_1e-5}, OOD \texttt{nDCG@10} stays close to In-Domain ($-0.018$ to $+0.026$) rather than showing an \texttt{e5}-scale collapse, while remaining below \texttt{Raw}; hence the OOD-specific collapse is confined to \texttt{e5-small-v2}. Source-domain covariance eigenvectors overfit to domain-specific low-variance directions that misalign with target-domain semantics.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_ood_fragility.pdf}
+\caption{In-Domain (solid) vs.\ OOD transfer from \texttt{scifact} (dashed) \texttt{nDCG@10} on \texttt{FlatIP} with $95\%$ bootstrap confidence bands. Anisotropic \texttt{e5-small-v2} (center) suffers severe OOD collapse as $\epsilon \to 10^{-5}$.}
+\label{fig:ood}
+\end{figure}
+
+\subsection{Systems Overhead and Memory Break-Even (H3)}
+Table~\ref{tab:systems} quantifies systems trade-offs on \texttt{fiqa} ($15{,}000$ vectors). Applying $W_\epsilon$ adds only $0.036$--$0.080$\,ms per query on 4 CPU threads, which is negligible compared to transformer encoding. However, storing a dense $384\times 384$ \texttt{float32} matrix $W_\epsilon$ plus $\mu$ requires \textbf{$577.5$\,KB} of state (compared to $1.5$\,KB for \texttt{Centered}). Because \texttt{IVFPQ} compresses \texttt{fiqa} from $22{,}500$\,KB (\texttt{FlatIP}) down to $832.2$\,KB ($27\times$ reduction), storing $W_\epsilon$ increases total memory by $+69.4\%$ at $N=15{,}000$. Across our measured corpus sizes, serialized IVFPQ size grows as approximately $480.7+0.0234N$\,KB, so the fixed matrix overhead falls to $50\%$ of the IVFPQ index at $N\approx28.8$k and to $10\%$ at $N\approx226$k; \texttt{IVFPQ}+$W_\epsilon$ already uses less memory than \texttt{FlatIP} for $N\gtrsim717$ vectors. Thus the matrix overhead is substantial for small-to-medium corpora and becomes modest only at larger scales, while \textbf{H3} holds for query latency.
+
+\begin{table}[t]
+\centering
+\caption{Representative systems footprint on \texttt{fiqa} ($N=15{,}000$, $d=384$, 4 CPU threads). ``Serialized index size'' is the FAISS serialized byte size; ``Transform state'' is the stored $W$ and $\mu$. Query and transform latency ranges span the three encoder models.}
+\label{tab:systems}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Pipeline Configuration} & \textbf{Serialized index size (KB)} & \textbf{Transform state (KB)} & \textbf{Query latency (ms)} & \textbf{Transform (ms)} \\
+\midrule
+\texttt{FlatIP} + \texttt{Raw} & $22{,}500.0$ & $0.0$ & $0.126$--$0.132$ & $0.014$--$0.015$ \\
+\texttt{HNSW} + \texttt{Raw} & $26{,}484.1$ & $0.0$ & $0.063$--$0.076$ & $0.014$--$0.015$ \\
+\texttt{IVFPQ} + \texttt{Raw} & $832.2$ & $0.0$ & $0.075$--$0.078$ & $0.014$--$0.015$ \\
+\texttt{IVFPQ} + \texttt{Centered} & $832.2$ & $1.5$ & $0.065$--$0.136$ & $0.011$--$0.012$ \\
+\texttt{IVFPQ} + \texttt{ZCA\_1e-1} & $832.2$ & $577.5$ & $0.067$--$0.070$ & $0.036$--$0.080$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations and Practical Guidelines}
+\textbf{Limitations.} Our audit focuses on 384-dimensional encoders and corpora up to $15{,}000$ documents with fixed quantization hyperparameters ($\text{nlist}=64, M=16$). Larger embedding dimensions ($d \ge 1024$) incur quadratic $O(d^2)$ whitening storage ($4.0$\,MB for $d=1024$), and parametric rotations such as OPQ \cite{ge2013optimized} may offer an alternative when non-isotropic scaling is undesirable.
+
+\textbf{Actionable Guidelines.} (1) Compute $r_{\mathrm{eff}}$ and $\bar{c}_{\mathrm{raw}}$ before applying geometric post-processing: skip whitening if $r_{\mathrm{eff}} > 50$ (\texttt{MiniLM}-class models) or when deploying exact/\texttt{HNSW} indexes. (2) For anisotropic encoders ($\bar{c}_{\mathrm{raw}} > 0.6$, $r_{\mathrm{eff}} < 20$) paired with \texttt{IVFPQ}, apply strongly regularized \texttt{ZCA\_1e-1} (or simple mean-centering when transform RAM is constrained). (3) Avoid $\epsilon \le 10^{-3}$ in dynamic or multi-domain OOD retrieval pipelines.
+
+\section*{CRediT Authorship Contribution Statement}
+\textbf{Matvey Vakhrushev:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing -- original draft, Visualization.
+
+\section*{Declaration of Competing Interest}
+The author declares that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data and Code Availability}
+All benchmark datasets are publicly available via the BEIR repository. The complete, deterministic experiment code, locked environment specifications, raw CSV outputs, and figure generation scripts are openly available at \url{https://github.com/axstiz/anisotropy-ann-audit}.
+
+\section*{Declaration of Generative AI and AI-Assisted Technologies in the Writing Process}
+During the preparation of this work, the author used large language model assistants to accelerate boilerplate software implementation and improve English phrasing. After using these tools, the author reviewed, executed, and verified all experimental code, numerical outputs, and manuscript text, and takes full responsibility for the content of the publication.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

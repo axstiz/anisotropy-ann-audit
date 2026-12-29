@@ -292,8 +292,9 @@ For `e5-small` with `ZCA_1e-5` on `FlatIP`:
 - FiQA: In-Domain `0.3996` -> OOD `0.2595` (`Delta = -0.1401`, vs Raw
   `-0.2366`).
 
-For `bge-small` and `minilm` at `ZCA_1e-5`, OOD is actually slightly above
-In-Domain (`+0.010` to `+0.026`), although below Raw. Mean `FlatIP`
+For `bge-small` and `minilm` at `ZCA_1e-5`, OOD-InDomain differences are small
+(`-0.018` to `+0.026`) rather than an `e5`-scale collapse, although OOD
+remains below Raw. Mean `FlatIP`
 `Delta OOD - InDomain`: ZCA_1e-1 `+0.0019`, ZCA_1e-3 `-0.0072`, ZCA_1e-5
 `-0.0192`. H2 is therefore supported as a model-specific consequence of
 extreme anisotropy under weak regularization, not as a universal effect.
