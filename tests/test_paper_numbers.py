@@ -412,6 +412,13 @@ def test_pre_specification_and_transferability_wording() -> None:
     assert "they were not externally preregistered" in tex
     assert "The interval $20 \\le r_{\\mathrm{eff}} \\le 50$ was not empirically populated" in tex
     assert "not monotone in inner-product scores" in tex
+    assert (
+        "(the fraction of exact top-10 neighbors recovered by the approximate index)"
+        in tex
+    )
+    assert "We hypothesize that the qualitative relationship" in tex
+    assert "broader architectural sweeps are needed to establish universality" in tex
+    assert "all $50$ comparisons across the $96$-test suite whose empirical two-sided $p$-value satisfies $p \\le 0.002$ (including all of our primary compression and OOD-shift effects) lie within this rejected set" in tex
 
 
 def test_benjamini_hochberg_claim_matches_artifacts() -> None:
@@ -429,6 +436,14 @@ def test_benjamini_hochberg_claim_matches_artifacts() -> None:
     assert f"{p_values[max_rank - 1]:.4f}" == "0.0310"
     assert f"{thresholds[max_rank - 1]:.4f}" == "0.0323"
     tex = _read("main.tex")
+    rank62 = boot.sort_values("p_value", kind="mergesort").iloc[61]
+    assert rank62["Model"] == "e5-small"
+    assert rank62["Dataset"] == "nfcorpus"
+    assert rank62["Transform"] == "Centered"
+    assert rank62["Index"] == "IVFPQ"
     assert "BH at $\\text{FDR}=0.05$ rejects $62$ of the $96$ tests" in tex
-    assert "the 62nd ordered $p$-value is $0.0310$ against a threshold of $0.0323$" in tex
-    assert "all $50$ tests with $p \\le 0.002$ lie within this rejected set" in tex
+    assert (
+        "the 62nd ordered $p$-value is $0.0310$ "
+        "($\\texttt{e5-small}/\\texttt{nfcorpus}/\\texttt{Centered}/\\texttt{IVFPQ}$) "
+        "against a threshold of $0.0323$"
+    ) in tex
