@@ -387,3 +387,24 @@ def test_latex_compile_guards() -> None:
     bib = _read("references.bib")
     assert "@misc{thakur2021beir" in bib
     assert "pages = {}" not in bib
+
+
+def test_pre_specification_and_transferability_wording() -> None:
+    tex = _read("main.tex")
+    assert "$0.3303$" not in tex
+    assert "\\textbf{Multiple Testing and Conditioning Caveat.}" in tex
+    assert (
+        "$3 \\text{ models} \\times 4 \\text{ datasets} \\times "
+        "4 \\text{ non-raw transforms} \\times 2 \\text{ primary indexes "
+        "[\\texttt{FlatIP}, \\texttt{IVFPQ}]}$"
+    ) in tex
+    assert (
+        "these intervals condition on the single-seed (\\texttt{SEED = 42}) "
+        "codebook initialization and do not capture codebook-training variance "
+        "across random seeds"
+    ) in tex
+    assert "conservative Benjamini--Hochberg check across all $96$ tests" in tex
+    assert "What Does Not Transfer Directly" in tex
+    assert "represent analytical extrapolations" in tex
+    assert "rather than empirical measurements at $N \\gg 15\\text{k}$ or $d \\ge 1024$" in tex
+    assert "excluded here to isolate non-parametric covariance whitening" in tex
