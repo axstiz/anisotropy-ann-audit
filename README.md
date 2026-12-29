@@ -34,8 +34,11 @@ anisotropy-ann-audit/
 ## Execution environment and hardware notes
 
 - Full experiment: Google Colab, NVIDIA T4 16 GB VRAM, ~12 GB RAM, Linux.
-  Pinned wheels are provided for Python 3.11-3.13 (including current Colab
-  Python 3.13).
+  `requirements.txt` uses compatible ranges for shared Colab packages (Torch,
+  Transformers, Hugging Face Hub, Datasets, pyarrow) so the preinstalled CUDA
+  stack is not downgraded; the exact environment is recorded by
+  `run_experiment.py` in `artifacts/requirements_lock.txt`. Wheels are available
+  for Python 3.11-3.13 (including current Colab Python 3.13).
 - FAISS runs on CPU with `faiss.omp_set_num_threads(4)` for reproducible timing.
 - Encoding runs on CUDA when available, otherwise on CPU.
 - Local smoke test: AMD Ryzen 5 7430U, CPU-only, Python 3.11 in a temporary `uv`
