@@ -34,6 +34,8 @@ anisotropy-ann-audit/
 ## Execution environment and hardware notes
 
 - Full experiment: Google Colab, NVIDIA T4 16 GB VRAM, ~12 GB RAM, Linux.
+  Pinned wheels are provided for Python 3.11-3.13 (including current Colab
+  Python 3.13).
 - FAISS runs on CPU with `faiss.omp_set_num_threads(4)` for reproducible timing.
 - Encoding runs on CUDA when available, otherwise on CPU.
 - Local smoke test: AMD Ryzen 5 7430U, CPU-only, Python 3.11 in a temporary `uv`
@@ -79,8 +81,8 @@ datasets, or PyTorch.
 ```bash
 uv venv --python 3.11 /tmp/opencode/smoke-venv
 source /tmp/opencode/smoke-venv/bin/activate
-uv pip install numpy==1.26.4 scipy==1.13.1 pandas==2.2.3 matplotlib==3.9.2 \
-  seaborn==0.13.2 faiss-cpu==1.9.0.post1 pytest==8.3.4
+uv pip install numpy==2.2.6 scipy==1.14.1 pandas==2.2.3 matplotlib==3.9.2 \
+  seaborn==0.13.2 faiss-cpu==1.11.0 pytest==8.3.4
 python -m pytest -q
 python -m src.run_experiment --smoke --artifacts-dir artifacts/smoke
 python -m src.plot_figures --artifacts-dir artifacts/smoke
