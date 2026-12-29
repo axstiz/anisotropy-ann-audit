@@ -408,3 +408,27 @@ def test_pre_specification_and_transferability_wording() -> None:
     assert "represent analytical extrapolations" in tex
     assert "rather than empirical measurements at $N \\gg 15\\text{k}$ or $d \\ge 1024$" in tex
     assert "excluded here to isolate non-parametric covariance whitening" in tex
+    assert "were fixed locally and recorded in the repository" in tex
+    assert "they were not externally preregistered" in tex
+    assert "The interval $20 \\le r_{\\mathrm{eff}} \\le 50$ was not empirically populated" in tex
+    assert "not monotone in inner-product scores" in tex
+
+
+def test_benjamini_hochberg_claim_matches_artifacts() -> None:
+    boot = pd.read_csv(RESULTS_DIR / "bootstrap_ci.csv")
+    p_values = np.sort(boot["p_value"].to_numpy(dtype=float))
+    m = p_values.size
+    thresholds = 0.05 * np.arange(1, m + 1) / m
+    passed = p_values <= thresholds
+    max_rank = int(np.max(np.where(passed)[0]) + 1)
+    n_primary = int((p_values <= 0.002).sum())
+    assert m == 96
+    assert max_rank == 62
+    assert n_primary == 50
+    assert n_primary <= max_rank
+    assert f"{p_values[max_rank - 1]:.4f}" == "0.0310"
+    assert f"{thresholds[max_rank - 1]:.4f}" == "0.0323"
+    tex = _read("main.tex")
+    assert "BH at $\\text{FDR}=0.05$ rejects $62$ of the $96$ tests" in tex
+    assert "the 62nd ordered $p$-value is $0.0310$ against a threshold of $0.0323$" in tex
+    assert "all $50$ tests with $p \\le 0.002$ lie within this rejected set" in tex
