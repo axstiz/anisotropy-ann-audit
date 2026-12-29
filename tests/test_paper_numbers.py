@@ -418,7 +418,9 @@ def test_pre_specification_and_transferability_wording() -> None:
     )
     assert "We hypothesize that the qualitative relationship" in tex
     assert "broader architectural sweeps are needed to establish universality" in tex
-    assert "all $50$ comparisons across the $96$-test suite whose empirical two-sided $p$-value satisfies $p \\le 0.002$ (including all of our primary compression and OOD-shift effects) lie within this rejected set" in tex
+    assert "all $50$ comparisons across the $96$-test suite whose empirical two-sided $p$-value satisfies $p \\le 0.002$ (including all of our primary IVFPQ-compression and OOD-shift effects) lie within this rejected set" in tex
+    assert "consistent with this hypothesis" in tex
+    assert "$0.4305$ vs.\\ $0.4303$ for \\texttt{HNSW (Raw)} vs.\\ \\texttt{FlatIP (Raw)} on \\texttt{bge-small}/\\texttt{ArguAna}" in tex
 
 
 def test_benjamini_hochberg_claim_matches_artifacts() -> None:
