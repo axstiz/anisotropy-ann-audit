@@ -244,6 +244,80 @@ colorblind-safe Okabe-Ito palette and embedded TrueType fonts (`pdf.fonttype=42`
   over `epsilon` with 95% bootstrap bands (main H2 figure).
 - `fig3b_ood_fragility_ivfpq.*`: same curves for `IVFPQ` (appendix/supplementary).
 
+## Result Snapshot
+
+The full Colab run stored in `artifacts/` (180 in-domain rows, 96 bootstrap
+rows, 90 OOD rows; exact environment in `artifacts/requirements_lock.txt`)
+passed all programmatic checks. Key observed patterns:
+
+### Geometry diagnostics (`geometry_stats.csv`)
+
+| Model | MeanCosine | EffectiveRank | ConditionNumber |
+| --- | --- | --- | --- |
+| `bge-small` | 0.549–0.674 | 9.7–20.0 | 6.8e3–1.0e4 |
+| `e5-small` | 0.781–0.814 | 4.3–5.5 | 1.6e5–2.2e5 |
+| `minilm` | 0.083–0.205 | 73.1–141.9 | 2.9e13–3.9e13 |
+
+`MeanCosine_Centered` is essentially zero for every model/dataset
+(`|value| < 0.002`): the anisotropy cone is driven by the non-zero mean vector.
+`scifact` Raw `FlatIP` `nDCG@10` is 0.7200 (`bge-small`), 0.6875 (`e5-small`),
+and 0.6451 (`minilm`), within the expected literature baseline range for the
+two sanity-checked models.
+
+### H1: quantization alignment is model- and epsilon-dependent
+
+Mean `Delta nDCG@10` vs Raw across the 12 model x dataset pairs:
+
+| Index | Centered | ZCA_1e-1 | ZCA_1e-3 | ZCA_1e-5 |
+| --- | --- | --- | --- | --- |
+| `FlatIP` | -0.0138 | -0.0112 | -0.0148 | -0.0831 |
+| `IVFPQ` | +0.0102 | +0.0150 | -0.0116 | -0.1049 |
+
+Significant positive paired-bootstrap results (`p < 0.05`): `IVFPQ` 5/12 for
+Centered, 5/12 for ZCA_1e-1, 2/12 for ZCA_1e-3, 1/12 for ZCA_1e-5; `FlatIP`
+0/12, 0/12, 1/12, 0/12 respectively. The largest gains are concentrated in
+`e5-small`, the most anisotropic model: `ZCA_1e-3` on ArguAna `IVFPQ`
+`+0.1274`, `ZCA_1e-1` on SciFact `IVFPQ` `+0.0986`, and Centered on SciFact
+`IVFPQ` `+0.0898`. `bge-small` shows smaller significant `IVFPQ` gains on
+ArguAna/FiQA (`+0.024` to `+0.035`); `minilm` has no significant positive
+effects. Weak regularization (`ZCA_1e-5`) is negative for all 12 FlatIP and
+11/12 IVFPQ configurations.
+
+### H2: OOD fragility appears only for the extreme-anisotropy model
+
+For `e5-small` with `ZCA_1e-5` on `FlatIP`:
+
+- ArguAna: In-Domain `0.1778` -> OOD `0.0706` (`Delta = -0.1072`, vs Raw
+  `-0.2406`);
+- FiQA: In-Domain `0.3996` -> OOD `0.2595` (`Delta = -0.1401`, vs Raw
+  `-0.2366`).
+
+For `bge-small` and `minilm` at `ZCA_1e-5`, OOD is actually slightly above
+In-Domain (`+0.010` to `+0.026`), although below Raw. Mean `FlatIP`
+`Delta OOD - InDomain`: ZCA_1e-1 `+0.0019`, ZCA_1e-3 `-0.0072`, ZCA_1e-5
+`-0.0192`. H2 is therefore supported as a model-specific consequence of
+extreme anisotropy under weak regularization, not as a universal effect.
+
+### H3: latency is small, memory overhead is not negligible for IVFPQ
+
+Mean per-query transform latency: Raw `0.019` ms, Centered `0.014` ms, ZCA
+`0.040-0.050` ms, versus `0.056-0.099` ms index search time. The absolute
+overhead is small, although comparable to search latency when queries are
+transformed one at a time.
+
+Transform state (`W + mu`) is `577.5` KB. Mean serialized index memory is
+`12,184` KB (`FlatIP`), `14,343` KB (`HNSW`), and `671` KB (`IVFPQ`); the ZCA
+matrix is therefore about 86% of the IVFPQ index size. The mean IVFPQ-FlatIP
+nDCG gap narrows from `-0.1873` (Raw) to `-0.1610` (`ZCA_1e-1`) and `-0.1633`
+(Centered), a modest recovery rather than a free quantization fix.
+
+### Overall interpretation
+
+The results support H1 only for moderate regularization and high-anisotropy
+embeddings (especially `e5-small`), H2 as model-specific OOD fragility under
+weak regularization, and H3 only with the caveat that the ZCA matrix memory is
+non-negligible relative to a compact IVFPQ index.
+
 ## Programmatic sanity checks
 
 `run_experiment.py` raises on any failure:
