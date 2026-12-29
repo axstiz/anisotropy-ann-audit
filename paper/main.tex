@@ -1,12 +1,21 @@
 \documentclass[preprint,12pt]{elsarticle}
 
+\usepackage{lmodern}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{graphicx}
-\usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{microtype}
+\usepackage[pdfusetitle=false]{hyperref}
+\makeatletter
+\pdfstringdefDisableCommands{%
+  \def\corref#1{}%
+  \def\cnotenum{}%
+  \def\@corref{}%
+}
+\makeatother
+\setlength{\emergencystretch}{1.5em}
 
 \journal{Pattern Recognition Letters}
 
@@ -81,7 +90,7 @@ are estimated exclusively on $D_{\mathrm{fit}}$. Let $T(x)$ denote one of five e
 \end{itemize}
 
 \subsection{Models, Benchmarks, and Indexing Setup}
-We evaluate three 384-dimensional encoders representing distinct training regimes: \texttt{intfloat/e5-small-v2} \cite{wang2022text} (using required \texttt{"query: "} and \texttt{"passage: "} prefixes), \texttt{BAAI/bge-small-en-v1.5} \cite{xiao2024cpack}, and \texttt{sentence-transformers/all-MiniLM-L6-v2} \cite{wang2020minilm}. Evaluation spans four BEIR datasets \cite{thakur2021beir}: \texttt{scifact} ($5{,}183$ docs, $300$ queries), \texttt{nfcorpus} ($3{,}633$ docs, $323$ queries), \texttt{arguana} ($8{,}674$ docs, $1{,}401$ valid queries), and \texttt{fiqa} (deterministically subsampled to $15{,}000$ docs retaining $100\%$ of positive \texttt{qrels}, $648$ queries).
+We evaluate three 384-dimensional encoders representing distinct training regimes: \texttt{intfloat/\allowbreak e5-\allowbreak small-\allowbreak v2} \cite{wang2022text} (using required \texttt{"query: "} and \texttt{"passage: "} prefixes), \texttt{BAAI/\allowbreak bge-\allowbreak small-\allowbreak en-\allowbreak v1.5} \cite{xiao2024cpack}, and \texttt{sentence-\allowbreak transformers/\allowbreak all-\allowbreak MiniLM-\allowbreak L6-\allowbreak v2} \cite{wang2020minilm}. Evaluation spans four BEIR datasets \cite{thakur2021beir}: \texttt{scifact} ($5{,}183$ docs, $300$ queries), \texttt{nfcorpus} ($3{,}633$ docs, $323$ queries), \texttt{arguana} ($8{,}674$ docs, $1{,}401$ valid queries), and \texttt{fiqa} (deterministically subsampled to $15{,}000$ docs retaining $100\%$ of positive \texttt{qrels}, $648$ queries).
 
 For each transformed representation, we build three CPU FAISS indexes (\texttt{METRIC\_INNER\_PRODUCT}, 4 threads): (1) \texttt{FlatIP} (exact search ceiling), (2) \texttt{HNSW} ($M=32$, $\text{efConstruction}=64$, $\text{efSearch}=32$), and (3) \texttt{IVFPQ} ($\text{nlist}=64$, $M=16$ subquantizers, $8$\,bits/code, $\text{nprobe}=8$), with coarse quantizers and PQ codebooks trained strictly on transformed $D_{\mathrm{fit}}$. For OOD evaluation (H2), $\mu$ and $W_\epsilon$ fitted on \texttt{scifact} are transferred zero-shot to \texttt{nfcorpus}, \texttt{arguana}, and \texttt{fiqa}. Statistical significance is assessed via paired bootstrap resampling ($B=2000$) over per-query \texttt{nDCG@10} differences.
 
@@ -181,10 +190,12 @@ Table~\ref{tab:systems} quantifies systems trade-offs on \texttt{fiqa} ($15{,}00
 \centering
 \caption{Representative systems footprint on \texttt{fiqa} ($N=15{,}000$, $d=384$, 4 CPU threads). ``Serialized index size'' is the FAISS serialized byte size; ``Transform state'' is the stored $W$ and $\mu$. Query and transform latency ranges span the three encoder models.}
 \label{tab:systems}
-\small
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccc}
 \toprule
-\textbf{Pipeline Configuration} & \textbf{Serialized index size (KB)} & \textbf{Transform state (KB)} & \textbf{Query latency (ms)} & \textbf{Transform (ms)} \\
+\textbf{Pipeline Configuration} & \textbf{Index size (KB)} & \textbf{Transform (KB)} & \textbf{Query (ms)} & \textbf{Transform (ms)} \\
 \midrule
 \texttt{FlatIP} + \texttt{Raw} & $22{,}500.0$ & $0.0$ & $0.126$--$0.132$ & $0.014$--$0.015$ \\
 \texttt{HNSW} + \texttt{Raw} & $26{,}484.1$ & $0.0$ & $0.063$--$0.076$ & $0.014$--$0.015$ \\
@@ -192,7 +203,8 @@ Table~\ref{tab:systems} quantifies systems trade-offs on \texttt{fiqa} ($15{,}00
 \texttt{IVFPQ} + \texttt{Centered} & $832.2$ & $1.5$ & $0.065$--$0.136$ & $0.011$--$0.012$ \\
 \texttt{IVFPQ} + \texttt{ZCA\_1e-1} & $832.2$ & $577.5$ & $0.067$--$0.070$ & $0.036$--$0.080$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \section{Limitations and Practical Guidelines}

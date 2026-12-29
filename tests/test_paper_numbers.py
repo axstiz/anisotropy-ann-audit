@@ -364,3 +364,23 @@ def test_text_claims_match_csv_and_stale_values_removed() -> None:
     assert "\\epsilon \\le 10^{-3}" in tex
     assert "0.031--0.087" not in tex_plain
     assert "range of" not in _read("highlights.txt")
+
+
+def test_latex_compile_guards() -> None:
+    tex = _read("main.tex")
+    assert "\\usepackage{lmodern}" in tex
+    assert "\\usepackage[pdfusetitle=false]{hyperref}" in tex
+    assert "\\pdfstringdefDisableCommands" in tex
+    assert "\\setlength{\\emergencystretch}" in tex
+    table3 = _table_block(tex, "tab:systems")
+    assert "\\scriptsize" in table3
+    assert "\\resizebox{\\textwidth}{!}" in table3
+    for match in re.finditer(r"\\texttt\{([^{}]*)\}", tex):
+        raw = match.group(1)
+        visible = raw.replace("\\allowbreak", "").replace("\\_", "_")
+        if len(visible) >= 22:
+            assert "\\allowbreak" in raw, raw
+
+    bib = _read("references.bib")
+    assert "@misc{thakur2021beir" in bib
+    assert "pages = {}" not in bib
