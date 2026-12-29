@@ -115,7 +115,7 @@ def test_abstract_highlights_and_cover_letter_constraints() -> None:
     if cover_path.exists():
         cover = cover_path.read_text(encoding="utf-8")
         assert "strictly governed" not in cover
-        assert "moderated by" in cover
+        assert "effective-rank diagnostic" in cover
 
     for figure in (
         "fig1_singular_spectrum.pdf",
@@ -351,10 +351,8 @@ def test_text_claims_match_csv_and_stale_values_removed() -> None:
         "4.80",
         "107.40",
         "-0.2406",
-        "0.036--0.080",
         "577.5",
-        "69.4\\%",
-        "15,000",
+        "0.001",
     ):
         assert token in abstract_plain, token
 
@@ -368,6 +366,11 @@ def test_text_claims_match_csv_and_stale_values_removed() -> None:
 
 def test_latex_compile_guards() -> None:
     tex = _read("main.tex")
+    assert "\\journal{Neurocomputing}" in tex
+    assert "Effective Rank Governs the Quantization--Generalization Trade-Off" in tex
+    assert "\\section{Limitations, Pre-Specification, and Practical Guidelines}" in tex
+    assert "\\subsection{Pre-Specification Protocol and Multiple Comparisons}" in tex
+    assert "\\subsection{Generalizability: What Transfers vs.\\ What Does Not}" in tex
     assert "\\usepackage{lmodern}" in tex
     assert "\\usepackage[pdfusetitle=false]{hyperref}" in tex
     assert "\\pdfstringdefDisableCommands" in tex

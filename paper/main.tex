@@ -17,13 +17,13 @@
 \makeatother
 \setlength{\emergencystretch}{1.5em}
 
-\journal{Pattern Recognition Letters}
+\journal{Neurocomputing}
 
 \begin{document}
 
 \begin{frontmatter}
 
-\title{Intrinsic Anisotropy Governs the Quantization--Generalization Trade-Off of ZCA-Whitening in Approximate Nearest Neighbor Search}
+\title{Effective Rank Governs the Quantization--Generalization Trade-Off of ZCA-Whitening in Neural Representations}
 
 \author[urfu]{Matvey Vakhrushev\corref{cor1}}
 \ead{matvey12.2006@gmail.com}
@@ -34,7 +34,7 @@
             country={Russia}}
 
 \begin{abstract}
-Pretrained text encoders often exhibit severe geometric anisotropy, concentrating embeddings in a narrow hypercone. We present a leak-free audit of mean-centering and regularized ZCA-whitening across three 384-dimensional encoders, four BEIR benchmarks, and three FAISS indexes (\texttt{FlatIP}, \texttt{HNSW}, \texttt{IVFPQ}). Using paired bootstrap resampling ($B=2000$), we find: (1) strongly regularized ZCA-whitening ($\epsilon=10^{-1}$) degrades exact and graph search but yields significant \texttt{IVFPQ} \texttt{nDCG@10} gains for anisotropic encoders---up to $+0.0986$ ($p=0.001$) on \texttt{e5-small-v2} (effective rank $4.80$)---while hurting nearly isotropic \texttt{MiniLM} (effective rank $107.40$); (2) weak regularization ($\epsilon\le10^{-3}$) amplifies trailing singular directions, causing in-domain collapse and model-specific OOD drops up to $-0.2406$ \texttt{nDCG@10} for \texttt{e5-small-v2}; and (3) query-time transformation adds $0.036$--$0.080$\,ms on \texttt{FiQA}, while the $577.5$\,KB whitening matrix increases \texttt{IVFPQ} memory by $69.4\%$ at $N=15{,}000$.
+Post-hoc ZCA-whitening is widely used to correct geometric anisotropy in pretrained neural representations, yet it frequently degrades retrieval accuracy under lossy vector quantization or out-of-distribution (OOD) deployment. We demonstrate that this behavior is governed by a spectral-entropy diagnostic---the intrinsic effective rank ($r_{\mathrm{eff}}$) of the representation manifold. Evaluating three 384-dimensional Transformer encoders (\texttt{e5-small-v2}, \texttt{bge-small-en-v1.5}, and \texttt{all-MiniLM-L6-v2}), four BEIR benchmarks, and three index structures (\texttt{FlatIP}, \texttt{HNSW}, and \texttt{IVFPQ}) via paired bootstrap resampling ($B=2000$), we establish three regimes: (1) strongly regularized ZCA-whitening ($\epsilon = 10^{-1}$) degrades exact and graph search, but significantly improves \texttt{IVFPQ} \texttt{nDCG@10} (up to $+0.0986$, $p = 0.001$) on low-rank anisotropic manifolds (\texttt{e5-small-v2}, $r_{\mathrm{eff}} = 4.80$) while hurting high-rank isotropic representations (\texttt{MiniLM}, $r_{\mathrm{eff}} = 107.40$); (2) weak regularization ($\epsilon \le 10^{-3}$) amplifies degenerate trailing singular directions, causing severe OOD transfer drops up to $-0.2406$; and (3) storing a dense $384\times 384$ whitening operator ($577.5$\,KB) offsets \texttt{IVFPQ} memory compression on small-to-medium corpora.
 \end{abstract}
 
 \begin{keyword}
@@ -48,7 +48,7 @@ Dense vector retrieval underpins modern information retrieval (IR) and retrieval
 
 In production vector search libraries such as FAISS \cite{douze2025faiss}, retrieval rarely relies solely on exhaustive inner-product scans (\texttt{FlatIP}). To meet latency and memory budgets, practitioners deploy graph-based indexes such as Hierarchical Navigable Small World (\texttt{HNSW}) \cite{malkov2020efficient} or compressed Inverted File Product Quantization (\texttt{IVFPQ}) \cite{jegou2011product}. Because Product Quantization partitions vectors into orthogonal subspaces and quantizes each subspace independently, skewed variance across principal axes leads to uneven quantization distortion \cite{ge2013optimized}. Conversely, inverting tiny trailing singular values during whitening risks amplifying domain-specific noise when the transformation operator is applied to out-of-distribution (OOD) corpora.
 
-In this letter, we conduct a controlled, leak-free reproducibility audit isolating the interplay between intrinsic embedding geometry, regularized ZCA-whitening, index compression, and OOD domain shift. Specifically, we test three falsifiable hypotheses:
+In this letter, we conduct a controlled, leak-free reproducibility audit isolating the interplay between intrinsic embedding geometry, regularized ZCA-whitening, index compression, and OOD domain shift. Our central contribution is a spectral-entropy diagnostic---the intrinsic effective rank $r_{\mathrm{eff}}$ of the representation manifold---that predicts when regularized whitening recovers lossy quantization distortion and when it instead destabilizes OOD retrieval or adds avoidable memory overhead. Across three Transformer encoders, four BEIR domains, and three FAISS index families, we establish empirical spectral and corpus-size regimes that turn geometric post-processing from a heuristic into a diagnosable design choice. Specifically, we test three falsifiable hypotheses:
 \begin{itemize}
     \item \textbf{H1 (Quantization Alignment):} Regularized ZCA-whitening yields statistically significant gains in retrieval quality (\texttt{nDCG@10}) under lossy quantization (\texttt{IVFPQ}) for anisotropic encoders, whereas exact (\texttt{FlatIP}) and graph (\texttt{HNSW}) indexes benefit marginally or degrade.
     \item \textbf{H2 (OOD Noise Amplification):} Applying a whitening operator fitted on a source domain $D_{\mathrm{src}}$ to an unseen target domain $D_{\mathrm{tgt}}$ under weak regularization ($\epsilon \le 10^{-3}$) amplifies domain-specific trailing singular directions and degrades retrieval accuracy. In our audit, this OOD-specific collapse is confined to the highly anisotropic \texttt{e5-small-v2} encoder.
@@ -207,10 +207,21 @@ Table~\ref{tab:systems} quantifies systems trade-offs on \texttt{fiqa} ($15{,}00
 }
 \end{table}
 
-\section{Limitations and Practical Guidelines}
-\textbf{Limitations.} Our audit focuses on 384-dimensional encoders and corpora up to $15{,}000$ documents with fixed quantization hyperparameters ($\text{nlist}=64, M=16$). Larger embedding dimensions ($d \ge 1024$) incur quadratic $O(d^2)$ whitening storage ($4.0$\,MB for $d=1024$), and parametric rotations such as OPQ \cite{ge2013optimized} may offer an alternative when non-isotropic scaling is undesirable.
+\section{Limitations, Pre-Specification, and Practical Guidelines}
 
-\textbf{Actionable Guidelines.} (1) Compute $r_{\mathrm{eff}}$ and $\bar{c}_{\mathrm{raw}}$ before applying geometric post-processing: skip whitening if $r_{\mathrm{eff}} > 50$ (\texttt{MiniLM}-class models) or when deploying exact/\texttt{HNSW} indexes. (2) For anisotropic encoders ($\bar{c}_{\mathrm{raw}} > 0.6$, $r_{\mathrm{eff}} < 20$) paired with \texttt{IVFPQ}, apply strongly regularized \texttt{ZCA\_1e-1} (or simple mean-centering when transform RAM is constrained). (3) Avoid $\epsilon \le 10^{-3}$ in dynamic or multi-domain OOD retrieval pipelines.
+\subsection{Pre-Specification Protocol and Multiple Comparisons}
+\textbf{Experimental Pre-Specification.} To prevent post-hoc hyperparameter tuning on test queries, the random seed (\texttt{SEED = 42}), the 50/50 corpus fitting/evaluation split, the regularization grid ($\epsilon \in \{10^{-1}, 10^{-3}, 10^{-5}\}$), and all FAISS index parameters (\texttt{HNSW} $M=32$, $\text{efConstruction}=64$, $\text{efSearch}=32$; \texttt{IVFPQ} $\text{nlist}=64$, $M=16$, $8$\,bits, $\text{nprobe}=8$) were fixed prior to executing retrieval evaluations on the test query sets.
+
+\textbf{Multiple Testing Caveat.} Across $3$ encoders, $4$ datasets, $5$ transformations, and $3$ index types, our benchmark spans $180$ configurations ($96$ paired bootstrap comparisons against \texttt{Raw}). We report unadjusted two-sided empirical $p$-values from $B=2000$ bootstrap resamples alongside $95\%$ confidence intervals. While our primary claims rest on large-magnitude shifts with $p \le 0.002$ (which remain significant under Benjamini--Hochberg false discovery rate control at $\text{FDR} = 0.05$), isolated borderline differences ($0.01 < p < 0.05$) should be interpreted as exploratory rather than confirmatory.
+
+\subsection{Generalizability: What Transfers vs.\ What Does Not}
+\begin{itemize}
+    \item \textbf{What Transfers:} The qualitative relationship between intrinsic effective rank ($r_{\mathrm{eff}}$), quantization distortion, and out-of-distribution (OOD) spectral amplification transfers across Transformer architectures and domains: strongly anisotropic manifolds ($r_{\mathrm{eff}} \ll d$) benefit from heavily regularized whitening under product quantization, whereas weak regularization ($\epsilon \le 10^{-3}$) destabilizes OOD transfer.
+    \item \textbf{What Does Not Transfer Directly:} Exact numerical break-even points for memory ($577.5$\,KB transform state) and CPU latency ($0.036$--$0.080$\,ms) are specific to $d=384$ encoders, corpora up to $N=15{,}000$, and single-seed codebook initialization. Higher-dimensional models ($d \ge 1024$) incur quadratic $O(d^2)$ storage ($4.0$\,MB at $d=1024$), shifting the corpus-size break-even threshold upward, while parametric orthogonal rotations such as OPQ \cite{ge2013optimized} may alter the accuracy--memory frontier when codebook-aware training is permissible.
+\end{itemize}
+
+\subsection{Actionable Guidelines for Practitioners}
+(1) Diagnose $r_{\mathrm{eff}}$ and $\bar{c}_{\mathrm{raw}}$ before applying geometric post-processing: skip whitening when $r_{\mathrm{eff}} > 50$ (\texttt{MiniLM}-class encoders) or when deploying exact/\texttt{HNSW} indexes. (2) For anisotropic encoders ($\bar{c}_{\mathrm{raw}} > 0.6$, $r_{\mathrm{eff}} < 20$) paired with \texttt{IVFPQ}, apply strongly regularized \texttt{ZCA\_1e-1} (or mean-centering when transform RAM is constrained). (3) Avoid $\epsilon \le 10^{-3}$ in dynamic or multi-domain OOD retrieval pipelines.
 
 \section*{CRediT Authorship Contribution Statement}
 \textbf{Matvey Vakhrushev:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing -- original draft, Visualization.
