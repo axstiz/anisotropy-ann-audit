@@ -381,12 +381,14 @@ def test_latex_compile_guards() -> None:
     assert "\\pdfstringdefDisableCommands" in tex
     assert "\\setlength{\\emergencystretch}" in tex
     table2 = _table_block(tex, "tab:indomain")
-    assert "\\resizebox" not in table2
+    assert "\\begin{table*}" not in tex
+    assert "\\end{table*}" not in tex
+    assert "\\resizebox{\\textwidth}{!}" in table2
     assert "\\multirow{2}{*}" in table2
     assert "\\multicolumn{5}{c}{\\textbf{IVFPQ}}" in table2
     assert "\\scriptsize" in table2
     assert "\\footnotesize" not in table2
-    assert "\\setlength{\\tabcolsep}{2.2pt}" in table2
+    assert "\\setlength{\\tabcolsep}{2.5pt}" in table2
     table3 = _table_block(tex, "tab:systems")
     assert "\\scriptsize" in table3
     assert "\\resizebox{\\textwidth}{!}" in table3

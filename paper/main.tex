@@ -125,12 +125,13 @@ Table~\ref{tab:geometry} and Fig.~\ref{fig:spectrum} reveal three sharply separa
 \subsection{In-Domain Retrieval: Exact vs. Quantized Indexes (H1)}
 Table~\ref{tab:indomain} and Fig.~\ref{fig:quantization} summarize in-domain retrieval performance. On exact \texttt{FlatIP} and graph \texttt{HNSW} indexes, centering and ZCA-whitening generally degrade or leave performance unchanged relative to \texttt{Raw}; the only significant positive exception is \texttt{ZCA\_1e-3} on \texttt{e5-small}/\texttt{arguana}/\texttt{FlatIP} ($+0.0495$, $p=0.001$). For \texttt{ZCA\_1e-1}, shifts are mostly small and negative (e.g., $-0.0151$ on \texttt{bge-small}/\texttt{scifact}, $p=0.026$) because contrastive encoders are already calibrated for uncentered cosine similarity. Although exact \texttt{FlatIP} is the inner-product ceiling, \texttt{HNSW} can marginally exceed \texttt{FlatIP}'s \texttt{nDCG@10} (e.g., $0.4305$ vs.\ $0.4303$ on \texttt{bge-small}/\texttt{ArguAna} for \texttt{HNSW (Raw)} vs.\ \texttt{FlatIP (Raw)}) because \texttt{nDCG@10} is not monotone in inner-product scores: approximate rankings can surface a relevant document outside the exact inner-product top-10, which is captured by $\text{ANN-Recall@10} < 1$ (the fraction of exact top-10 neighbors recovered by the approximate index).
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
 \caption{In-domain \texttt{nDCG@10} across transformations and index types, with paired bootstrap $\Delta\text{nDCG@10}$ ($B=2000$) relative to \texttt{Raw} for \texttt{IVFPQ}. Bold indicates statistically significant improvements ($p < 0.01$).}
 \label{tab:indomain}
 \scriptsize
-\setlength{\tabcolsep}{2.2pt}
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llccccccc}
 \toprule
 \multirow{2}{*}{\textbf{Model}} & \multirow{2}{*}{\textbf{Dataset}} & \multicolumn{2}{c}{\textbf{Raw}} & \multicolumn{5}{c}{\textbf{IVFPQ}} \\
@@ -155,8 +156,9 @@ Table~\ref{tab:indomain} and Fig.~\ref{fig:quantization} summarize in-domain ret
 & \texttt{arguana}  & $0.3712$ & $0.3711$ & $0.3087$ & $0.3007$ ($-0.008$) & $0.3023$ ($-0.006$) & $0.2868$ ($-0.022$) & $0.2667$ ($-0.042$) \\
 & \texttt{fiqa}     & $0.5019$ & $0.4915$ & $0.3120$ & $0.2862$ ($-0.026$) & $0.2955$ ($-0.016$) & $0.2238$ ($-0.088$) & $0.1825$ ($-0.129$) \\
 \bottomrule
-\end{tabular}
-\end{table*}
+\end{tabular}%
+}
+\end{table}
 
 Under lossy \texttt{IVFPQ} compression, however, \textbf{H1 is conditionally confirmed and governed by intrinsic effective rank}:
 \begin{itemize}
