@@ -371,7 +371,7 @@ def test_text_claims_match_csv_and_stale_values_removed() -> None:
 
 def test_latex_compile_guards() -> None:
     tex = _read("main.tex")
-    assert "\\journal{Neurocomputing}" in tex
+    assert "\\journal{Data \\& Knowledge Engineering}" in tex
     assert "Effective Rank Governs the Quantization-Generalization Trade-Off" in tex
     assert "\\section{Limitations, Pre-Specification, and Practical Guidelines}" in tex
     assert "\\subsection{Pre-Specification Protocol and Multiple Comparisons}" in tex
