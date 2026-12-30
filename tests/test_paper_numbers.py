@@ -66,11 +66,16 @@ def _parse_table2(tex: str) -> dict[tuple[str, str], list[str]]:
         if multi:
             current_model = multi.group(1)
             continue
-        if not line.startswith("&") or "\\\\" not in line:
+        if (
+            current_model is None
+            or not line.startswith("&")
+            or "\\\\" not in line
+        ):
             continue
         body = line.split("\\\\")[0].strip()
         cells = [c.strip() for c in body.split("&")]
-        assert current_model is not None
+        if not cells[1].startswith("\\texttt{"):
+            continue
         assert len(cells) == 9, cells
         dataset = re.search(r"\\texttt\{([^}]+)\}", cells[1]).group(1)
         rows[(current_model, dataset)] = cells[2:]
@@ -191,7 +196,7 @@ def test_table2_indomain_matches_csv_with_bold_rules() -> None:
             p_value = float(stat["p_value"])
             significant = p_value < 0.01 and delta > 0.0
             value_text = f"\\mathbf{{{value:.4f}}}" if significant else f"{value:.4f}"
-            expected = f"${value_text}$ (${delta:+.4f}$)"
+            expected = f"${value_text}$ (${delta:+.3f}$)"
             assert cells[offset] == expected, (
                 model,
                 dataset,
@@ -375,6 +380,11 @@ def test_latex_compile_guards() -> None:
     assert "\\usepackage[pdfusetitle=false]{hyperref}" in tex
     assert "\\pdfstringdefDisableCommands" in tex
     assert "\\setlength{\\emergencystretch}" in tex
+    table2 = _table_block(tex, "tab:indomain")
+    assert "\\resizebox" not in table2
+    assert "\\multirow{2}{*}" in table2
+    assert "\\multicolumn{5}{c}{\\textbf{IVFPQ}}" in table2
+    assert "\\setlength{\\tabcolsep}{3pt}" in table2
     table3 = _table_block(tex, "tab:systems")
     assert "\\scriptsize" in table3
     assert "\\resizebox{\\textwidth}{!}" in table3
