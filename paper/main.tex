@@ -118,7 +118,7 @@ Table~\ref{tab:geometry} and Fig.~\ref{fig:spectrum} reveal three sharply separa
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig1_singular_spectrum.pdf}
-\caption{Normalized singular value decay $\sigma_i/\sigma_1$ (log scale) across models and BEIR corpora. \texttt{e5-small-v2} exhibits the steepest spectral concentration ($r_{\mathrm{eff}} \approx 4.8$), whereas \texttt{MiniLM} maintains a flat spectrum until the unit-norm rank-deficiency drop at $i=384$.}
+\caption{Normalized singular value decay $\sigma_i/\sigma_1$ (log scale) across models and BEIR corpora for ranks $i \in [1, 383]$ plotted on a logarithmic rank axis, excluding the machine-zero component at $i=384$ caused by unit L2 normalization. \texttt{e5-small-v2} exhibits the steepest spectral concentration ($r_{\mathrm{eff}} \approx 4.8$), whereas \texttt{MiniLM} maintains a much flatter spectrum ($r_{\mathrm{eff}} \approx 107.4$).}
 \label{fig:spectrum}
 \end{figure}
 

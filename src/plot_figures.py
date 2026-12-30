@@ -100,15 +100,22 @@ def _save_figure(fig: plt.Figure, figures_dir: Path, stem: str) -> None:
 
 def plot_singular_spectrum(results_dir: Path, figures_dir: Path) -> None:
     spectrum = pd.read_csv(results_dir / "singular_spectra.csv")
+    geometry = pd.read_csv(results_dir / "geometry_stats.csv")
+    mean_effective_rank = (
+        geometry.groupby("Model")["EffectiveRank"].mean().to_dict()
+    )
     models = _model_order(spectrum)
     datasets = _dataset_order(spectrum)
     fig, axes = plt.subplots(
         1, len(models), figsize=(7.2, 2.35), sharey=True, squeeze=False
     )
     axes = axes[0]
-    max_rank = int(spectrum["Rank"].max())
+    max_rank = min(383, int(spectrum["Rank"].max()))
+    xticks = [tick for tick in (1, 2, 5, 10, 20, 50, 100, 383) if tick <= max_rank]
     for ax, model in zip(axes, models):
-        model_frame = spectrum[spectrum["Model"] == model]
+        model_frame = spectrum[
+            (spectrum["Model"] == model) & (spectrum["Rank"] <= max_rank)
+        ]
         for idx, dataset in enumerate(datasets):
             frame = model_frame[model_frame["Dataset"] == dataset].sort_values("Rank")
             if frame.empty:
@@ -120,11 +127,36 @@ def plot_singular_spectrum(results_dir: Path, figures_dir: Path) -> None:
                 linewidth=1.2,
                 label=_dataset_label(dataset),
             )
+        ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlim(1, max_rank)
-        ax.set_xlabel(r"Singular value rank $i$")
+        ax.set_ylim(1e-4, 1.3)
+        ax.minorticks_off()
+        ax.set_xticks(xticks)
+        ax.set_xticklabels([str(tick) for tick in xticks])
+        ax.set_xlabel(r"Singular value rank $i$ (log scale)")
         ax.set_title(model)
-        ax.grid(alpha=0.25, linewidth=0.4)
+        ax.grid(alpha=0.25, linewidth=0.4, which="major")
+        if model in mean_effective_rank:
+            badge = (
+                f"Mean $r_{{\\mathrm{{eff}}}} = "
+                f"{mean_effective_rank[model]:.1f}$"
+            )
+            ax.text(
+                0.97,
+                0.95,
+                badge,
+                transform=ax.transAxes,
+                ha="right",
+                va="top",
+                fontsize=7,
+                bbox={
+                    "boxstyle": "round,pad=0.25",
+                    "facecolor": "white",
+                    "edgecolor": "none",
+                    "alpha": 0.85,
+                },
+            )
     axes[0].set_ylabel(r"Normalized singular value $\sigma_i / \sigma_1$")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(
