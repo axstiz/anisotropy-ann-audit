@@ -67,7 +67,7 @@ Given raw corpus embeddings $X \in \mathbb{R}^{N \times d}$ ($d = 384$), we firs
 \begin{enumerate}
     \item \textbf{Mean Pairwise Cosine Similarity ($\bar{c}_{\mathrm{raw}}$):} Estimated over $10{,}000$ randomly sampled document pairs on $\tilde{X}$, alongside its mean-centered counterpart $\bar{c}_{\mathrm{cent}}$ computed after subtracting the corpus mean.
     \item \textbf{Singular Value Spectrum and Condition Number:} From the singular value decomposition (SVD) of the raw L2-normalized embeddings $\tilde{X} = U \Sigma V^\top$, we record the normalized decay $\sigma_i / \sigma_1$ and condition number $\kappa = \sigma_1 / \max(\sigma_d, 10^{-12})$.
-    \item \textbf{Effective Rank ($r_{\mathrm{eff}}$):} Following Roy and Vetterli \cite{roy2007effective}, we quantify intrinsic dimensionality via the exponential spectral entropy of the same raw L2-normalized spectrum:
+    \item \textbf{Effective Rank ($r_{\mathrm{eff}}$):} Adapting the spectral-entropy effective rank of Roy and Vetterli~\cite{roy2007effective} to the variance spectrum (covariance eigenvalues $\lambda_i \propto \sigma_i^2$), we quantify intrinsic dimensionality as:
     \begin{equation}
         r_{\mathrm{eff}} = \exp\!\left(-\sum_{i=1}^{d} p_i \ln p_i\right), \quad p_i = \frac{\sigma_i^2}{\sum_{j=1}^{d} \sigma_j^2}.
     \end{equation}
